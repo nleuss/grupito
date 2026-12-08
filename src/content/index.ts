@@ -11,7 +11,7 @@ import type { SiteAdapter } from './adapters/base';
 import { SubtitleController, type PlayerHost } from '../ui/controller';
 import { runtimeServices } from '../ui/services';
 import { Overlay } from '../ui/overlay';
-import { setUiLang } from '../ui/i18n';
+import { setUiLang, t } from '../ui/i18n';
 import overlayCss from '../ui/overlay.css';
 
 declare global {
@@ -31,6 +31,7 @@ class ContentApp {
   private nativeStyle: HTMLStyleElement | null = null;
   private resizeObs: ResizeObserver | null = null;
   private site = detectSite(location);
+  private videoSince = 0;
   private lift = 0;
 
   constructor(private bridge: MainBridge) {}
@@ -115,6 +116,7 @@ class ContentApp {
     const id = info?.id ?? null;
     if (id !== this.videoId) {
       this.videoId = id;
+      this.videoSince = Date.now();
       this.ctl.reset();
       if (id) this.adapter.refresh();
     }
@@ -130,6 +132,11 @@ class ContentApp {
     if (v && !this.hostEl) this.mount();
     else if (!v && this.hostEl) this.unmount();
     this.position();
+    // Tell the user (instead of staying silent) when the site's subtitle list never arrived.
+    const st = this.ctl.state;
+    if (this.hostEl && id && !st.tracks.length && st.status === 'idle' && Date.now() - this.videoSince > 15000) {
+      this.ctl.store.set({ status: 'empty', message: t('noSubsDetected') });
+    }
   }
 
   private mount() {

@@ -83,6 +83,7 @@ const EN = {
   tracksFound: '{0} subtitle tracks',
   lines: '{0} lines',
   noTracksYet: 'Waiting for subtitles…',
+  noSubsDetected: 'Vidioma did not receive this video’s subtitle list. Try reloading the page; if it keeps happening, the site has probably changed and Vidioma needs an update. You can still use AI captions or load a subtitle file.',
 
   // options
   settingsTitle: 'Settings',
@@ -311,6 +312,7 @@ const ES: Record<Key, string> = {
   tracksFound: '{0} pistas de subtítulos',
   lines: '{0} líneas',
   noTracksYet: 'Esperando subtítulos…',
+  noSubsDetected: 'Vidioma no recibió la lista de subtítulos de este vídeo. Prueba a recargar la página; si sigue pasando, probablemente el sitio cambió y Vidioma necesita una actualización. Puedes usar los subtítulos con IA o cargar un archivo de subtítulos.',
 
   settingsTitle: 'Ajustes',
   secLanguages: 'Idiomas',
