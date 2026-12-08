@@ -21,6 +21,7 @@ import { digestBook, estimateDigestCost, explainInBook, translationContext, type
 import { CLAUDE_MODELS } from '../../background/claude-models';
 import { Brand, LanguageSelect, mount, toast, useSettings } from '../shared';
 import overlayCss from '../../ui/overlay.css';
+import { WebSettings } from '../../web/settings-dialog';
 
 const style = document.createElement('style');
 style.textContent = overlayCss;
@@ -99,6 +100,7 @@ async function addBook(parsed: ParsedBook, format: Book['format'], source: strin
 // ---------------------------------------------------------------- app
 
 function ReaderApp({ settings, patch }: { settings: Settings; patch: (p: Partial<Settings>) => Promise<void> }) {
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [books, setBooks] = useState<BookSummary[] | null>(null);
   const [book, setBook] = useState<Book | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -138,7 +140,14 @@ function ReaderApp({ settings, patch }: { settings: Settings; patch: (p: Partial
     }
   };
 
-  if (book) return <BookView key={book.id} initial={book} settings={settings} patch={patch} onClose={() => (setBook(null), refresh())} />;
+  const settingsDialog = __WEB__ && settingsOpen && <WebSettings settings={settings} patch={patch} onClose={() => setSettingsOpen(false)} />;
+  if (book)
+    return (
+      <>
+        <BookView key={book.id} initial={book} settings={settings} patch={patch} onClose={() => (setBook(null), refresh())} onSettings={() => setSettingsOpen(true)} />
+        {settingsDialog}
+      </>
+    );
 
   return (
     <div
@@ -160,6 +169,11 @@ function ReaderApp({ settings, patch }: { settings: Settings; patch: (p: Partial
           <span class="muted"> · {t('readerTitle')}</span>
         </Brand>
         <span class="spacer" />
+        {__WEB__ && (
+          <button class="btn ghost" onClick={() => setSettingsOpen(true)} title={t('settingsTitle')}>
+            ⚙ {t('settingsTitle')}
+          </button>
+        )}
         <label class="btn primary">
           {t('openBook')}
           <input
@@ -229,6 +243,7 @@ function ReaderApp({ settings, patch }: { settings: Settings; patch: (p: Partial
           ))}
         </div>
       </main>
+      {settingsDialog}
     </div>
   );
 }
@@ -293,7 +308,7 @@ const ParagraphView = memo(function ParagraphView({ p, i, lang, analysis, transl
   );
 });
 
-function BookView({ initial, settings, patch, onClose }: { initial: Book; settings: Settings; patch: (p: Partial<Settings>) => Promise<void>; onClose: () => void }) {
+function BookView({ initial, settings, patch, onClose, onSettings }: { initial: Book; settings: Settings; patch: (p: Partial<Settings>) => Promise<void>; onClose: () => void; onSettings: () => void }) {
   const [book, setBook] = useState(initial);
   const [sec, setSec] = useState(Math.min(initial.position.section, initial.sections.length - 1));
   const [prefs, setPrefsState] = useState(loadPrefs);
@@ -526,6 +541,22 @@ function BookView({ initial, settings, patch, onClose }: { initial: Book; settin
   };
 
   // ---------------------------------------------------- selection toolbar
+  const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+  // Touch screens have no mouseup after a long-press selection: follow selection changes instead.
+  useEffect(() => {
+    if (!coarse) return;
+    let timer: ReturnType<typeof setTimeout>;
+    const onChange = () => {
+      clearTimeout(timer);
+      timer = setTimeout(onMouseUp, 350);
+    };
+    document.addEventListener('selectionchange', onChange);
+    return () => {
+      document.removeEventListener('selectionchange', onChange);
+      clearTimeout(timer);
+    };
+  }, [section, coarse]);
+
   const onMouseUp = () => {
     setTimeout(() => {
       const s = window.getSelection();
@@ -535,7 +566,8 @@ function BookView({ initial, settings, patch, onClose }: { initial: Book; settin
       const pEl = (range.startContainer.nodeType === 1 ? (range.startContainer as Element) : range.startContainer.parentElement)?.closest<HTMLElement>('.rd-p');
       if (!pEl) return setSel(null);
       const r = range.getBoundingClientRect();
-      setSel({ text, x: r.left + r.width / 2, y: r.top, pi: Number(pEl.dataset.i) });
+      // On touch screens the system menu sits above the selection: put ours below it.
+      setSel({ text, x: r.left + r.width / 2, y: coarse ? r.bottom + 56 : r.top, pi: Number(pEl.dataset.i) });
     }, 0);
   };
 
@@ -619,6 +651,11 @@ function BookView({ initial, settings, patch, onClose }: { initial: Book; settin
         <button class={`btn ghost${showAbout ? ' on' : ''}`} onClick={() => setShowAbout(!showAbout)}>
           ✨ {t('aboutBook')}
         </button>
+        {__WEB__ && (
+          <button class="btn ghost" onClick={onSettings} title={t('settingsTitle')} aria-label={t('settingsTitle')}>
+            ⚙
+          </button>
+        )}
       </header>
       <div class="rd-progress">
         <div style={{ width: `${Math.round((done / total) * 100)}%` }} />
@@ -629,7 +666,15 @@ function BookView({ initial, settings, patch, onClose }: { initial: Book; settin
           <aside class="rd-side card">
             <div class="side-title">{t('contents')}</div>
             {book.sections.map((s, i) => (
-              <button key={i} class={`toc${i === sec ? ' cur' : ''}`} onClick={() => setSec(i)}>
+              <button
+                key={i}
+                class={`toc${i === sec ? ' cur' : ''}`}
+                onClick={() => {
+                  setSec(i);
+                  // On tablets the contents panel covers the text: close it after choosing.
+                  if (window.innerWidth <= 1000) setShowToc(false);
+                }}
+              >
                 {s.title}
               </button>
             ))}

@@ -6,12 +6,13 @@ import { createRequire } from 'node:module';
 import { mkdtempSync, mkdirSync, readFileSync, existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import os from 'node:os';
+import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ensureTestVideo, startServer } from './server.mjs';
 
 const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
+const { chromium, devices } = require('playwright');
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const EXT = path.join(root, 'dist-test');
 const OUT = path.join(root, 'test-results');
@@ -439,5 +440,81 @@ describe('book reader', () => {
     await page.getByRole('button', { name: /Next/ }).click();
     await text(page, '.rd-text', 'A storm arrived from the north before dawn.');
     await page.close();
+  });
+});
+
+// ---------------------------------------------------------------- web app (tablet)
+
+function serveStatic(dir) {
+  const types = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.wasm': 'application/wasm', '.gz': 'application/gzip' };
+  return new Promise((resolve) => {
+    const server = http.createServer(async (req, res) => {
+      const rel = decodeURIComponent(new URL(req.url, 'http://x').pathname).replace(/^\/+/, '') || 'index.html';
+      const file = path.join(dir, rel);
+      if (!file.startsWith(dir) || !existsSync(file)) {
+        res.writeHead(404);
+        return res.end();
+      }
+      res.writeHead(200, { 'Content-Type': types[path.extname(file)] ?? 'application/octet-stream' });
+      res.end(readFileSync(file));
+    });
+    server.listen(0, '127.0.0.1', () => resolve({ server, base: `http://127.0.0.1:${server.address().port}/` }));
+  });
+}
+
+describe('reader web app (tablet)', () => {
+  test('installable app: open a PDF, tap words, AI in book context, settings and backup, offline service worker', async () => {
+    const WEB = path.join(root, 'dist-web-test');
+    assert.ok(existsSync(path.join(WEB, 'index.html')), 'run "node scripts/build.mjs --web --test" first');
+    const pdf = existsSync(path.join(OUT, 'book.pdf')) ? path.join(OUT, 'book.pdf') : await makeBookPdf();
+    const { server, base } = await serveStatic(WEB);
+    const browser = await chromium.launch({ channel: 'chromium', headless: true, args: ['--no-proxy-server'] });
+    try {
+      const context = await browser.newContext({ ...devices['Galaxy Tab S4'], acceptDownloads: true });
+      await context.addInitScript(() => {
+        if (!localStorage.getItem('vidioma:sync:settings'))
+          localStorage.setItem('vidioma:sync:settings', JSON.stringify({ targetLang: 'en', nativeLang: 'es', translationProvider: 'mock', uiLang: 'en' }));
+      });
+      const page = await context.newPage();
+      page.on('pageerror', (e) => console.log('[web pageerror]', e.message));
+      await page.goto(base);
+      await text(page, '.lib-main h2', 'Library');
+      assert.ok(await page.evaluate(() => navigator.serviceWorker.ready.then((r) => !!r.active)), 'service worker active');
+      const manifest = await page.evaluate(async () => (await fetch('manifest.webmanifest')).json());
+      assert.equal(manifest.display, 'standalone');
+
+      await page.locator('label.btn.primary input[type=file]').setInputFiles(pdf);
+      await page.locator('.rd-main .rd-p').first().waitFor({ timeout: 30000 });
+      if (!(await page.locator('.rd-text', { hasText: 'Alice was beginning' }).count())) {
+        await page.getByRole('button', { name: /Contents/ }).tap();
+        await page.locator('.toc', { hasText: 'Chapter One' }).tap();
+      }
+      await page.locator('.rd-w', { hasText: /^rabbit$/ }).first().tap();
+      await text(page, '.vd-pop-tr', '[es] rabbit');
+      await page.locator('.vd-btn.vd-ai').tap();
+      await text(page, '.vd-explain', 'Book meaning of rabbit');
+      await page.screenshot({ path: path.join(SHOTS, 'tablet-reader.png') });
+      await page.locator('.vd-pop button[title="Save"]').tap();
+      await text(page, '.toast', 'Saved to your vocabulary');
+      const stored = await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('vidioma:local:vocab:')).length);
+      assert.equal(stored, 1, 'vocabulary stored in the browser');
+      await page.locator('.vd-pop button[title="Close"]').tap();
+
+      await page.getByRole('button', { name: 'Settings' }).tap();
+      await text(page, '.modal h2', 'Settings');
+      await page.screenshot({ path: path.join(SHOTS, 'tablet-settings.png') });
+      const [dl] = await Promise.all([page.waitForEvent('download'), page.getByText('Export settings & vocabulary').tap()]);
+      const backup = JSON.parse(readFileSync(await dl.path(), 'utf8'));
+      assert.equal(backup.app, 'vidioma');
+      assert.equal(backup.vocabulary[0].text, 'rabbit');
+
+      // Works offline once loaded (app shell from the service worker cache).
+      await context.setOffline(true);
+      await page.reload();
+      await text(page, '.book-title', 'Alice in Testland');
+    } finally {
+      await browser.close();
+      server.close();
+    }
   });
 });

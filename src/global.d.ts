@@ -1,5 +1,7 @@
 /** Replaced at build time: true in test builds (dist-test/). */
 declare const __TEST__: boolean;
+/** Replaced at build time: true in the web-app build of the reader (dist-web/). */
+declare const __WEB__: boolean;
 
 declare module '*.css' {
   const content: string;

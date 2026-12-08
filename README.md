@@ -41,6 +41,18 @@ Se abre desde el popup («Leer un libro»). Si la pestaña activa es un PDF, el 
 
 Limitaciones del lector: los PDF escaneados (imágenes, sin capa de texto) no se pueden leer porque no hay OCR; los EPUB con DRM tampoco. Los PDF a dos columnas (artículos científicos) pueden mezclar líneas de ambas columnas.
 
+## En la tablet (lector como app web)
+
+El lector de libros también funciona como **app web instalable** (PWA), para tablets Android o iPad, donde Chrome no admite extensiones. Netflix no puede funcionar en tablet: allí solo va con su app.
+
+- `npm run build:web` genera `dist-web/`, una web estática.
+- **Publicarla con GitHub Pages**: en el repositorio, *Settings → Pages → Source: GitHub Actions*. Después, cada push a `main` la despliega (`.github/workflows/pages.yml`) en `https://<usuario>.github.io/<repo>/`.
+- **En la tablet**: abre esa dirección y elige «Añadir a pantalla de inicio» («Instalar app» en Android o «Compartir → Añadir a inicio» en iPad). Después de la primera visita funciona sin conexión, aunque traducir y la IA necesitan internet.
+- Abre los PDF/EPUB desde «Abrir libro», que da acceso al gestor de archivos de la tablet. Toca una palabra para ver su ficha. Mantén pulsado y arrastra para seleccionar una frase: aparecen «Traducir» y «Explicar».
+- La clave de Claude y los idiomas se configuran en ⚙ Ajustes, dentro de la app.
+- La web y la extensión tienen vocabularios separados. «Exportar ajustes y vocabulario» crea un archivo que la otra parte importa: en la extensión, desde Ajustes → Datos.
+- En la versión web no está DeepL: su API no admite llamadas directas desde una página web. La traducción usa el traductor de Google o Claude.
+
 ## Instalación
 
 ```bash
@@ -95,7 +107,7 @@ src/
 ```bash
 npm test                 # 39 tests unitarios
 npm run typecheck
-npm run test:e2e         # build de test + 11 pruebas en Chromium real con la extensión cargada
+npm run test:e2e         # builds de test + 12 pruebas en Chromium real (extensión cargada y app web en una tablet emulada)
 npm run check:youtube    # comprobación contra el YouTube real (requiere una conexión normal, no de centro de datos)
 ```
 

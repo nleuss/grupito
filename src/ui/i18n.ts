@@ -227,6 +227,8 @@ const EN = {
   bookAnalyzed: 'Analysed with {0}',
   reanalyze: 'Analyse again',
   serif: 'Serif',
+  webKeyHint: 'Stored only in this browser and sent only to api.anthropic.com.',
+  webSyncHint: 'This app and the Chrome extension keep separate vocabularies: use the backup file to move words between them.',
 };
 
 type Key = keyof typeof EN;
@@ -452,6 +454,8 @@ const ES: Record<Key, string> = {
   bookAnalyzed: 'Analizado con {0}',
   reanalyze: 'Volver a analizar',
   serif: 'Con serifa',
+  webKeyHint: 'Se guarda solo en este navegador y solo se envía a api.anthropic.com.',
+  webSyncHint: 'Esta app y la extensión de Chrome tienen vocabularios separados: usa la copia de seguridad para pasar palabras de una a otra.',
 };
 
 let current: 'en' | 'es' = detect();

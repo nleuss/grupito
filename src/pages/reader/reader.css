@@ -318,9 +318,19 @@ ruby rt {
 }
 
 @media (max-width: 1000px) {
+  /* One scrollable row, always above the side panels. */
+  .rd-bar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    z-index: 30;
+    scrollbar-width: none;
+  }
+  .rd-bar > * {
+    flex: none;
+  }
   .rd-side {
     position: fixed;
-    top: 60px;
+    top: 72px;
     left: 8px;
     z-index: 20;
     max-height: calc(100vh - 80px);
@@ -334,4 +344,64 @@ ruby rt {
     top: -28px;
     flex-direction: row;
   }
+}
+
+/* ---------------------------------------------------------- settings dialog (web app) */
+.modal-back {
+  position: fixed;
+  inset: 0;
+  background: rgba(10, 10, 20, 0.45);
+  display: grid;
+  place-items: center;
+  z-index: 60;
+  padding: 16px;
+}
+.modal {
+  width: min(480px, 100%);
+  max-height: calc(100vh - 32px);
+  overflow: auto;
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.modal h2 {
+  font-size: 17px;
+}
+.modal .field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.wrap {
+  flex-wrap: wrap;
+}
+
+/* ---------------------------------------------------------- touch screens (tablets) */
+@media (pointer: coarse) {
+  .rd-tools {
+    position: static;
+    opacity: 0.75;
+    flex-direction: row;
+    justify-content: flex-end;
+    margin-top: 2px;
+  }
+  .rd-w {
+    padding: 0.05em 0;
+  }
+  .bar .btn,
+  .toc {
+    min-height: 40px;
+  }
+  .rd-bar .rd-title {
+    max-width: 40vw;
+  }
+}
+@media (max-width: 760px) {
+  .rd-bar label.row .muted {
+    display: none;
+  }
+}
+body {
+  padding-bottom: env(safe-area-inset-bottom);
 }

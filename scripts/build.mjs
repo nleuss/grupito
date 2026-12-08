@@ -2,6 +2,7 @@
 //   node scripts/build.mjs          -> dist/       (production build)
 //   node scripts/build.mjs --test   -> dist-test/  (adds localhost matches + mock providers for E2E tests)
 //   node scripts/build.mjs --watch  -> rebuild on change
+//   node scripts/build.mjs --web    -> dist-web/   (the book reader as an installable web app, e.g. for tablets)
 import * as esbuild from 'esbuild';
 import { cp, mkdir, readFile, rm, writeFile, readdir } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
@@ -11,7 +12,8 @@ import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TEST = process.argv.includes('--test');
 const WATCH = process.argv.includes('--watch');
-const outdir = path.join(root, TEST ? 'dist-test' : 'dist');
+const WEB = process.argv.includes('--web');
+const outdir = path.join(root, (WEB ? 'dist-web' : 'dist') + (TEST ? '-test' : ''));
 const pkg = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8'));
 
 const SITE_MATCHES = ['https://www.youtube.com/*', 'https://www.netflix.com/*'];
@@ -77,6 +79,7 @@ const common = {
   loader: { '.css': 'text' },
   define: {
     __TEST__: JSON.stringify(TEST),
+    __WEB__: JSON.stringify(WEB),
     'process.env.NODE_ENV': JSON.stringify(TEST ? 'development' : 'production'),
   },
   logLevel: 'warning',
@@ -102,13 +105,38 @@ const builds = [
   { entryPoints: { 'pages/reader': 'src/pages/reader/reader.tsx' }, format: 'esm', target: ['chrome116'] },
 ];
 
+// Web app: only the reader, with a small stand-in for the extension APIs it uses.
+async function copyWebStatic() {
+  const version = `${pkg.version}-${Date.now().toString(36)}`;
+  const copies = [
+    ['src/web/index.html', 'index.html'],
+    ['src/web/manifest.webmanifest', 'manifest.webmanifest'],
+    ['src/pages/common.css', 'common.css'],
+    ['src/pages/reader/reader.css', 'reader.css'],
+    ['src/icons', 'icons'],
+    ['node_modules/kuromoji/dict', 'dict'],
+    ['node_modules/sql.js/dist/sql-wasm-browser.wasm', 'vendor/sql-wasm-browser.wasm'],
+    ['node_modules/pdfjs-dist/legacy/build/pdf.worker.min.mjs', 'vendor/pdf.worker.min.mjs'],
+  ];
+  for (const [from, to] of copies) {
+    await mkdir(path.dirname(path.join(outdir, to)), { recursive: true });
+    await cp(path.join(root, from), path.join(outdir, to), { recursive: true });
+  }
+  const sw = (await readFile(path.join(root, 'src/web/sw.js'), 'utf8')).replace('__VERSION__', version);
+  await writeFile(path.join(outdir, 'sw.js'), sw);
+}
+
 async function buildAll() {
   await rm(outdir, { recursive: true, force: true });
   await mkdir(outdir, { recursive: true });
-  await copyStatic();
-  await buildManifest();
+  if (WEB) await copyWebStatic();
+  else {
+    await copyStatic();
+    await buildManifest();
+  }
+  const targets = WEB ? [{ entryPoints: { reader: 'src/web/main.tsx' }, format: 'esm', target: ['chrome116', 'safari16'] }] : builds;
   const ctxs = await Promise.all(
-    builds.map((b) => esbuild.context({ ...common, ...b, outdir, absWorkingDir: root })),
+    targets.map((b) => esbuild.context({ ...common, ...b, outdir, absWorkingDir: root })),
   );
   await Promise.all(ctxs.map((c) => c.rebuild()));
   if (WATCH) {
@@ -116,7 +144,7 @@ async function buildAll() {
     console.log(`watching… output in ${path.relative(root, outdir)}/`);
   } else {
     await Promise.all(ctxs.map((c) => c.dispose()));
-    console.log(`built ${path.relative(root, outdir)}/ (v${pkg.version}${TEST ? ', test build' : ''})`);
+    console.log(`built ${path.relative(root, outdir)}/ (v${pkg.version}${WEB ? ', web app' : ''}${TEST ? ', test build' : ''})`);
   }
 }
 
